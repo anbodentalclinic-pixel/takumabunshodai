@@ -287,6 +287,10 @@ svg text{fill:#eef3ff}
   .name{float:right;font-size:11pt}
   table.pt{border-radius:0;margin:0}table.pt td,table.pt th{padding:3pt 6pt;border:1pt solid #000}
 }
+.scbg{position:fixed;inset:0;z-index:100;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;padding:14px}
+.scbox{background:var(--card,#1b2350);border:2px solid var(--h,#ffd23f);border-radius:18px;max-width:460px;width:100%;padding:18px;font-size:16px;line-height:1.6}
+.scbox .sct{font-size:19px;display:block;margin-bottom:6px}.scbox .row{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}.scbox .scl{margin:4px 0 8px;padding-left:18px}.scbox .scl li{padding:2px 0;font-weight:700}.okc{color:var(--g,#8fd16a)}.ngc{color:var(--red,#ff6b4a)}
+@media print{.scbg{display:none}}
 </style>
 </head>
 <body>
@@ -1284,7 +1288,7 @@ function buildRect(){const h=P.q,lv=P.it.lv;const box=el('div','scene');P.extra=
   P.steps.push(paperStep('ノートに「x × y = a → 式 → 値」を書こう。',{one:'書いた'}));}
 
 /* ----- 終わり：記録 ----- */
-function finish(){const ok=P.miss.length===0,res=ok?'○':'×',d=P.day,lv=P.it.lv;
+function finish(){const ok=P.miss.length===0,res=ok?'○':'×',d=P.day,lv=P.it.lv;TOUCHD[d.id]=1;
   const memo=`ステージ ${d.title.replace(/\s/g,'')}（${P.it.k==='eq'?LVN[lv]+'・':''}紙：${P.paper||'—'}${ok?'':'・ミス：'+P.miss.join('、')}）`;
   const stN=starOf(P.miss.length),o=S.done[P.id]||(S.done[P.id]={n:0,ok:0});o.n++;if(ok)o.ok++;o.last=res;o.star=Math.max(o.star||0,stN);o.t=Date.now();save();
   if(!TRIAL)mlLog({unit:P.unit,pat:P.pat,id:P.id,q:mlStrip(P.story).slice(0,200),res,ans:ok?(P.m?mlStrip(P.m.fin.opts[0]):(P.ansT||'')):(P.ansM||P.ansT||''),got:ok?'':(P.gotT||''),ref:'冬休み 文章題',memo});
@@ -1347,9 +1351,29 @@ function showDay(d){window.scrollTo(0,0);const s=dayStat(d);S.plan=S.plan||{};
   d.items.forEach((it,i)=>{const o=S.done[itemId(it)],nf0=info(it);h+=`<li><span class="mk ${o?(o.last==='○'?'ok':'ng'):''}">${o?'⭐'.repeat(o.star||1):i+1}</span><span class="tt"><b>${nf0.title}</b>${it.k==='eq'?`<span class="lv">${LVN[it.lv]}</span>`:''}<br><span class="sm muted">${st(nf0.story.slice(0,44))}…</span></span><button class="btn${o?' sub':''}" data-i="${i}">${o?'もう一度':'はじめる'}</button></li>`;});
   h+=`</ul>${d.paper?`<div class="card"><h3>紙でやること</h3><p style="margin:0 0 8px">${d.paper}</p><label><input type="checkbox" id="pp" ${S.paper[d.id]?'checked':''}> やった（自分で丸つけもした）</label>
     <p style="margin:8px 0 0"><button class="small" data-p="yoshi">文章題の用紙を印刷</button></p></div>`:''}`;
-  app.innerHTML=h;bindTop(home);
+  h+=`<p class="sm muted" style="margin:10px 0 0">このステージのやること：問題を全部 ○（⭐）にする${d.paper?'／「紙でやること」に ✓ を入れる':''}</p>`;
+  app.innerHTML=h;bindTop(()=>leaveDay(d));
   $$('[data-i]').forEach(b=>b.onclick=()=>startItem(d,+b.dataset.i));$$('[data-p]').forEach(b=>b.onclick=()=>printSheet(b.dataset.p));
   const pp=$('#pp');if(pp)pp.onchange=e=>{S.paper[d.id]=e.target.checked;save();if(e.target.checked&&!TRIAL)mlLog({unit:d.unit,pat:'紙に書く',id:'fy-paper-'+d.id,q:d.paper,res:'○',ans:'',got:'',ref:'冬休み 文章題',memo:`ステージ ${d.title.replace(/\s/g,'')}（紙に書いた・自分で丸つけ）`});};}
+
+
+/* ===== ステージを出るとき：やることが全部終わったか、自分で確かめる ===== */
+const TOUCHD={};
+function dayLeft(d){const L=[];d.items.forEach((it,i)=>{const o=S.done[itemId(it)];if(!o)L.push(`${i+1}. ${itemTitle(it)}（まだやっていない）`);else if(o.last!=='○')L.push(`${i+1}. ${itemTitle(it)}（最後が ×）`);});if(d.paper&&!S.paper[d.id])L.push('紙でやること（✓ がない）');return L;}
+function leaveDay(d){if(TRIAL||!TOUCHD[d.id]){home();return}
+  const m=el('div','scbg');m.innerHTML=`<div class="scbox"><b class="sct">ちょっと待って。このステージ、終わった？</b><p>問題の一覧の ⭐ と ×、「紙でやること」の ✓ を、<b>自分の目で</b>見てから答えよう。</p>
+   <div class="row"><button class="btn sub" data-sclook>一覧を見に行く</button></div><div class="row"><button class="btn" data-sca="all">全部おわった</button><button class="btn" data-sca="left">まだのこりがある</button></div><div class="scres"></div></div>`;
+  document.body.appendChild(m);
+  m.addEventListener('click',ev=>{const t=ev.target;
+    if(t.dataset.sclook!=null){m.remove();return}
+    if(t.dataset.sca){const L=dayLeft(d),done=!L.length,said=t.dataset.sca,ok=(said==='all')===done;$$('[data-sca],[data-sclook]',m).forEach(b=>b.disabled=true);TOUCHD[d.id]=0;
+      mlLog({unit:'自分で確かめ',pat:'自分で確かめ',id:'fy-check-'+d.id,q:'ステージ '+d.title.replace(/\s/g,'')+'：'+(said==='all'?'「全部おわった」と答えた':'「まだのこりがある」と答えた'),res:ok?'○':'×',ans:done?'全部おわっていた':'のこり '+L.length+' こ',got:ok?'':(said==='all'?'全部おわった':'まだある'),ref:'冬休み 文章題',memo:`ステージ ${d.title.replace(/\s/g,'')}（自分で確かめ${L.length?'・のこり：'+L.join('、'):''}）`});
+      const r=$('.scres',m);
+      if(done){if(ok){fx.win();confetti();}r.innerHTML=`<p><b class="${ok?'okc':''}">${ok?'○ そのとおり。ちゃんと確かめられた！':'じつは全部おわっていた。'}</b></p><div class="row"><button class="btn" data-scgo>ホームへ</button></div>`;}
+      else{ok?fx.ok():fx.ng();r.innerHTML=`<p><b class="${ok?'okc':'ngc'}">${ok?'○ そのとおり。よく確かめた。':'× まだのこっている。'}</b> のこっているのは：</p><ul class="scl">${L.map(x=>'<li>'+x+'</li>').join('')}</ul><div class="row"><button class="btn" data-scdo>のこりをやる</button><button class="btn sub" data-scgo>あとでやる</button></div>`;}
+      return}
+    if(t.dataset.scgo!=null){m.remove();home();return}
+    if(t.dataset.scdo!=null){m.remove();return}});}
 
 /* ===== 印刷 ===== */
 const frame=`<div class="frm"><div class="w" style="min-height:105pt">絵（2本の棒・長方形・数直線のどれか）</div><div style="min-height:70pt">何を <i>x</i> にするか／式</div><div style="min-height:70pt">答え（単位まで）</div><div class="w" style="min-height:95pt">計算（1行に1つ）</div></div>`;
